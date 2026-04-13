@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nexus Tables — Platform Architecture</title>
+<link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+  body { font-family: 'Inter', sans-serif; }
+  .gradient-hero { background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%); }
+  .gradient-text { background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .card-hover { transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+  .card-hover:hover { transform: translateY(-3px); box-shadow: 0 20px 40px -12px rgba(0,0,0,0.1); }
+  .glow { box-shadow: 0 0 60px -12px rgba(99, 102, 241, 0.15); }
+  .section-badge { font-size: 0.65rem; letter-spacing: 0.15em; }
+  .mono { font-family: 'SF Mono', SFMono-Regular, ui-monospace, monospace; font-size: 0.8em; }
+  .stat-ring { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .float { animation: float 3s ease-in-out infinite; }
+  .float-delay { animation: float 3s ease-in-out 1s infinite; }
+  .float-delay-2 { animation: float 3s ease-in-out 2s infinite; }
+  .float-delay-3 { animation: float 3s ease-in-out 0.5s infinite; }
+
+  /* Flow arrow connectors */
+  .flow-arrow { position: relative; display: flex; align-items: center; justify-content: center; color: #94a3b8; }
+  .flow-arrow i { font-size: 1.25rem; }
+
+  /* Vertical timeline */
+  .timeline { position: relative; padding-left: 3rem; }
+  .timeline::before { content: ''; position: absolute; left: 1.1rem; top: 0; bottom: 0; width: 2px; background: linear-gradient(to bottom, #93c5fd, #c4b5fd, #6ee7b7); border-radius: 1px; }
+  .timeline-dot { position: absolute; left: -2.9rem; width: 2.25rem; height: 2.25rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 700; color: white; z-index: 1; box-shadow: 0 0 0 4px white; }
+
+  /* Dependency graph levels */
+  .dep-node { position: relative; }
+  .dep-line { position: absolute; width: 2px; background: #cbd5e1; }
+
+  /* Pipeline step */
+  .pipeline-step { position: relative; }
+  .pipeline-step:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: -1.25rem;
+    width: 2.5rem;
+    height: 2px;
+    background: linear-gradient(to right, #cbd5e1, #94a3b8);
+  }
+  .pipeline-step:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    top: calc(50% - 4px);
+    right: -1.35rem;
+    width: 0;
+    height: 0;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 6px solid #94a3b8;
+    z-index: 1;
+  }
+</style>
+</head>
+<body class="bg-white text-gray-800">
+
+<!-- ============================================================ -->
+<!-- HERO -->
+<!-- ============================================================ -->
+<div class="gradient-hero text-white overflow-hidden relative">
+  <div class="absolute inset-0 opacity-10">
+    <div class="absolute top-20 left-20 w-72 h-72 bg-blue-500 rounded-full filter blur-3xl"></div>
+    <div class="absolute bottom-20 right-20 w-96 h-96 bg-purple-500 rounded-full filter blur-3xl"></div>
+    <div class="absolute top-40 right-40 w-48 h-48 bg-pink-500 rounded-full filter blur-3xl"></div>
+  </div>
+  <div class="max-w-5xl mx-auto px-6 py-24 relative z-10">
+    <div class="text-center">
+      <div class="inline-flex items-center gap-2 bg-white bg-opacity-10 text-blue-200 text-xs font-semibold px-4 py-1.5 rounded-full mb-8 section-badge uppercase">
+        <i class="fas fa-cube"></i> Platform Architecture
+      </div>
+      <h1 class="text-6xl font-black tracking-tight mb-6">
+        <span class="gradient-text">Nexus Tables</span>
+      </h1>
+      <p class="text-xl text-gray-300 max-w-2xl mx-auto leading-relaxed mb-12">
+        A pluggable data platform that connects any data source to intelligent, enrichable tables — powered by AI agents, external APIs, and composable enrichment workflows.
+      </p>
+      <div class="flex flex-wrap justify-center gap-4 text-sm">
+        <span class="bg-white bg-opacity-10 text-gray-300 px-4 py-2 rounded-full">Pluggable Sources</span>
+        <span class="bg-white bg-opacity-10 text-gray-300 px-4 py-2 rounded-full">AI Enrichment</span>
+        <span class="bg-white bg-opacity-10 text-gray-300 px-4 py-2 rounded-full">External APIs</span>
+        <span class="bg-white bg-opacity-10 text-gray-300 px-4 py-2 rounded-full">Wide-Table Storage</span>
+        <span class="bg-white bg-opacity-10 text-gray-300 px-4 py-2 rounded-full">Operation Pipelines</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="max-w-5xl mx-auto px-6">
+
+<!-- ============================================================ -->
+<!-- SYSTEM OVERVIEW -->
+<!-- ============================================================ -->
+<section class="py-20">
+  <div class="text-center mb-12">
+    <div class="section-badge uppercase text-blue-600 font-bold tracking-widest mb-3">Overview</div>
+    <h2 class="text-3xl font-bold tracking-tight">How It All Connects</h2>
+    <p class="text-gray-500 mt-3 max-w-xl mx-auto">Data flows through four stages — each fully pluggable and independently extensible.</p>
+  </div>
+
+  <!-- 4-stage horizontal pipeline -->
+  <div class="grid grid-cols-4 gap-3 items-start">
+    <!-- Stage 1: Sources -->
+    <div class="pipeline-step">
+      <div class="bg-blue-50 border-2 border-blue-200 rounded-2xl p-5 text-center">
+        <div class="w-12 h-12 bg-blue-500 text-white rounded-xl flex items-center justify-center mx-auto mb-3 text-lg"><i class="fas fa-database"></i></div>
+        <div class="text-xs font-bold text-blue-600 uppercase tracking-widest mb-3">Sources</div>
+        <div class="space-y-1.5">
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-magnifying-glass-chart text-blue-400 mr-1.5"></i>Nexus Query</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-file-csv text-emerald-400 mr-1.5"></i>File Upload</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fab fa-salesforce text-purple-400 mr-1.5"></i>CRM Import</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-layer-group text-amber-400 mr-1.5"></i>Table Source</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage 2: Table -->
+    <div class="pipeline-step">
+      <div class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-5 text-center">
+        <div class="w-12 h-12 bg-indigo-500 text-white rounded-xl flex items-center justify-center mx-auto mb-3 text-lg"><i class="fas fa-table-columns"></i></div>
+        <div class="text-xs font-bold text-indigo-600 uppercase tracking-widest mb-3">Table</div>
+        <div class="space-y-1.5">
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-tag text-indigo-400 mr-1.5"></i>Columns & Slugs</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-fingerprint text-indigo-400 mr-1.5"></i>Entity Matching</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-code text-indigo-400 mr-1.5"></i>Expressions</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-eye text-indigo-400 mr-1.5"></i>100-row Draft</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage 3: Enrichment -->
+    <div class="pipeline-step">
+      <div class="bg-purple-50 border-2 border-purple-200 rounded-2xl p-5 text-center">
+        <div class="w-12 h-12 bg-purple-500 text-white rounded-xl flex items-center justify-center mx-auto mb-3 text-lg"><i class="fas fa-wand-magic-sparkles"></i></div>
+        <div class="text-xs font-bold text-purple-600 uppercase tracking-widest mb-3">Enrichment</div>
+        <div class="space-y-1.5">
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-robot text-purple-400 mr-1.5"></i>AI Agents</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-plug text-amber-400 mr-1.5"></i>External APIs</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-arrows-down-to-line text-cyan-400 mr-1.5"></i>Waterfalls</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-wrench text-gray-400 mr-1.5"></i>MCP Tools</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage 4: Actions -->
+    <div class="pipeline-step">
+      <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-5 text-center">
+        <div class="w-12 h-12 bg-emerald-500 text-white rounded-xl flex items-center justify-center mx-auto mb-3 text-lg"><i class="fas fa-bolt"></i></div>
+        <div class="text-xs font-bold text-emerald-600 uppercase tracking-widest mb-3">Actions</div>
+        <div class="space-y-1.5">
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-file-export text-emerald-400 mr-1.5"></i>File Export</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-cloud-arrow-up text-emerald-400 mr-1.5"></i>CRM Export (CIC)</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-calendar-check text-emerald-400 mr-1.5"></i>Schedules</div>
+          <div class="bg-white rounded-lg px-3 py-1.5 text-xs font-medium text-gray-700 shadow-sm"><i class="fas fa-bell text-emerald-400 mr-1.5"></i>Webhooks</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- DATA SOURCES -->
+<!-- ============================================================ -->
+<section class="py-16">
+  <div class="section-badge uppercase text-blue-600 font-bold tracking-widest mb-3">Stage 1</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Data Sources</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">Every table starts with a data source — the origin of its rows. Each source type is a plugin; adding a new one requires no changes to the core system. Tables are capped at <strong class="text-gray-700">100,000 rows</strong> to ensure fast queries and responsive enrichment.</p>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    <div class="card-hover bg-white rounded-2xl border border-gray-200 p-7 relative overflow-hidden">
+      <div class="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-full -mr-10 -mt-10"></div>
+      <div class="relative">
+        <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-content mb-4 text-xl float" style="display:flex;align-items:center;justify-content:center"><i class="fas fa-magnifying-glass-chart"></i></div>
+        <h3 class="text-lg font-bold mb-2">Nexus Query</h3>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">Query SalesIntel's database of 30M+ companies and contacts with filters. The system fetches a 100-row preview instantly via sync API, then runs a full async export for the complete dataset (up to 100K rows).</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-medium">Companies</span>
+          <span class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-medium">Contacts</span>
+          <span class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-medium">Technographics</span>
+          <span class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-medium">Intents</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-hover bg-white rounded-2xl border border-gray-200 p-7 relative overflow-hidden">
+      <div class="absolute top-0 right-0 w-32 h-32 bg-emerald-50 rounded-full -mr-10 -mt-10"></div>
+      <div class="relative">
+        <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center mb-4 text-xl float-delay"><i class="fas fa-file-csv"></i></div>
+        <h3 class="text-lg font-bold mb-2">File Upload</h3>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">Upload CSV or TSV files via presigned S3 URLs. Select which headers to import, configure matcher fields to link rows to known entities, and choose a deduplication column. Headers are validated (max 100 columns, no duplicates).</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg font-medium">CSV</span>
+          <span class="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg font-medium">TSV</span>
+          <span class="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg font-medium">Presigned URLs</span>
+          <span class="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg font-medium">Dedup</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-hover bg-white rounded-2xl border border-gray-200 p-7 relative overflow-hidden">
+      <div class="absolute top-0 right-0 w-32 h-32 bg-purple-50 rounded-full -mr-10 -mt-10"></div>
+      <div class="relative">
+        <div class="w-12 h-12 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center mb-4 text-xl float-delay-2"><i class="fab fa-salesforce"></i></div>
+        <h3 class="text-lg font-bold mb-2">CRM Import</h3>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">Pull records from Salesforce, HubSpot, or any connected CRM. The system maps CRM fields to table columns and matches against SalesIntel's entity database. CRM connections are managed via the <strong class="text-gray-600">CRM Integration Connector (CIC)</strong> service.</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="text-xs bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg font-medium">Salesforce</span>
+          <span class="text-xs bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg font-medium">HubSpot</span>
+          <span class="text-xs bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg font-medium">CIC Connected</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-hover bg-white rounded-2xl border border-gray-200 p-7 relative overflow-hidden">
+      <div class="absolute top-0 right-0 w-32 h-32 bg-amber-50 rounded-full -mr-10 -mt-10"></div>
+      <div class="relative">
+        <div class="w-12 h-12 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center mb-4 text-xl float-delay-3"><i class="fas fa-layer-group"></i></div>
+        <h3 class="text-lg font-bold mb-2">Table Source</h3>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">Derive a new table from an existing one — filter rows, pivot from companies to contacts via buying centre criteria, or add enrichment columns on top. Enables composable, multi-stage table workflows.</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="text-xs bg-amber-50 text-amber-700 px-2.5 py-1 rounded-lg font-medium">Filter</span>
+          <span class="text-xs bg-amber-50 text-amber-700 px-2.5 py-1 rounded-lg font-medium">Pivot</span>
+          <span class="text-xs bg-amber-50 text-amber-700 px-2.5 py-1 rounded-lg font-medium">Buying Centre</span>
+          <span class="text-xs bg-amber-50 text-amber-700 px-2.5 py-1 rounded-lg font-medium">Compose</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- DRAFTING -->
+<!-- ============================================================ -->
+<section class="py-16 bg-gray-50 -mx-6 px-6 rounded-3xl my-8">
+  <div class="section-badge uppercase text-emerald-600 font-bold tracking-widest mb-3">Stage 2</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Drafting — Instant Preview</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">When a table is created, the system immediately produces a <strong class="text-gray-700">100-row draft preview</strong>. Only fast expression columns are resolved; AI and API enrichment is deferred to the batch run. The user sees their data within seconds.</p>
+
+  <!-- Sequence diagram as styled timeline -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 mb-8 glow">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-8 h-8 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center text-sm"><i class="fas fa-diagram-project"></i></div>
+      <h3 class="font-semibold text-sm text-gray-700">Draft Creation Flow</h3>
+    </div>
+
+    <div class="timeline space-y-6 ml-4">
+      <!-- Step 1 -->
+      <div class="relative pb-2">
+        <div class="timeline-dot bg-blue-500"><i class="fas fa-plus text-xs"></i></div>
+        <div class="bg-blue-50 border border-blue-200 rounded-xl px-5 py-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-0.5">User &rarr; API</div>
+              <div class="text-sm font-medium text-gray-700">POST /tables — create table with source config + columns</div>
+            </div>
+            <span class="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full font-semibold">sync</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="relative pb-2">
+        <div class="timeline-dot bg-indigo-500"><i class="fas fa-table text-xs"></i></div>
+        <div class="bg-indigo-50 border border-indigo-200 rounded-xl px-5 py-3">
+          <div class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-0.5">API</div>
+          <div class="text-sm font-medium text-gray-700">Create table shell + columns with slugs, positions, resolver configs</div>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="relative pb-2">
+        <div class="timeline-dot bg-purple-500"><i class="fas fa-download text-xs"></i></div>
+        <div class="bg-purple-50 border border-purple-200 rounded-xl px-5 py-3">
+          <div class="text-xs font-bold text-purple-600 uppercase tracking-wider mb-0.5">Drafter &rarr; Data Source</div>
+          <div class="text-sm font-medium text-gray-700">Fetch 100 preview rows from source (query API / read CSV from S3 / pull CRM records)</div>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="relative pb-2">
+        <div class="timeline-dot bg-amber-500"><i class="fas fa-fingerprint text-xs"></i></div>
+        <div class="bg-amber-50 border border-amber-200 rounded-xl px-5 py-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-amber-600 uppercase tracking-wider mb-0.5">Drafter &rarr; Matcher API</div>
+              <div class="text-sm font-medium text-gray-700">Batch match rows to SalesIntel entities (if CSV / CRM source)</div>
+            </div>
+            <span class="text-xs bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full font-semibold">conditional</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 5 -->
+      <div class="relative pb-2">
+        <div class="timeline-dot bg-cyan-500"><i class="fas fa-code text-xs"></i></div>
+        <div class="bg-cyan-50 border border-cyan-200 rounded-xl px-5 py-3">
+          <div class="text-xs font-bold text-cyan-600 uppercase tracking-wider mb-0.5">Resolver Engine</div>
+          <div class="text-sm font-medium text-gray-700">Resolve expression columns only (topological order). Agent & API columns skipped.</div>
+        </div>
+      </div>
+
+      <!-- Step 6 -->
+      <div class="relative">
+        <div class="timeline-dot bg-emerald-500"><i class="fas fa-check text-xs"></i></div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-5 py-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-0.5">Response</div>
+              <div class="text-sm font-medium text-gray-700">Return draft table with 100 resolved rows — fillStatus: DRAFT</div>
+            </div>
+            <span class="text-xs bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full font-semibold">&lt; 2s</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="text-2xl mb-2"><i class="fas fa-bolt text-yellow-400"></i></div>
+      <h3 class="font-semibold text-sm mb-2">Instant Feedback</h3>
+      <p class="text-xs text-gray-500">Users see their data within seconds of creating a table. No waiting for batch processing — the draft gives immediate validation that the source, columns, and matching are configured correctly.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="text-2xl mb-2"><i class="fas fa-puzzle-piece text-blue-400"></i></div>
+      <h3 class="font-semibold text-sm mb-2">Pluggable Drafters</h3>
+      <p class="text-xs text-gray-500">Each data source type has its own drafter strategy. The Nexus drafter queries the API; the File drafter reads CSV from S3 and calls Matcher; the Table drafter reads from another table. New sources = one new drafter class.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="text-2xl mb-2"><i class="fas fa-filter text-purple-400"></i></div>
+      <h3 class="font-semibold text-sm mb-2">Smart Filtering</h3>
+      <p class="text-xs text-gray-500">Only expression columns (fast, no external calls) run during draft. Agent and API columns are automatically deferred. The dependency graph ensures the right columns are included and executed in order.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- COLUMNS & EXPRESSIONS -->
+<!-- ============================================================ -->
+<section class="py-16">
+  <div class="section-badge uppercase text-indigo-600 font-bold tracking-widest mb-3">Core Concept</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Columns & the Expression System</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">Every column has a <strong class="text-gray-700">slug</strong> — an immutable API name like <span class="mono bg-gray-100 px-2 py-0.5 rounded">company_name</span>. The display name can change freely; the slug stays stable. All references use slugs.</p>
+
+  <div class="bg-white rounded-2xl border border-gray-200 overflow-hidden mb-8 glow">
+    <div class="bg-gray-50 border-b border-gray-200 px-6 py-3">
+      <div class="text-xs font-bold text-gray-400 uppercase tracking-widest">Expression Namespaces</div>
+    </div>
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="border-b border-gray-100 text-left bg-white">
+          <th class="px-6 py-3.5 font-semibold text-gray-600 w-40">Namespace</th>
+          <th class="px-6 py-3.5 font-semibold text-gray-600">What it references</th>
+          <th class="px-6 py-3.5 font-semibold text-gray-600">Examples</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="border-b border-gray-50">
+          <td class="px-6 py-4"><span class="mono bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg font-medium">source.*</span></td>
+          <td class="px-6 py-4 text-gray-500">Raw data from the data source — shape depends on source type</td>
+          <td class="px-6 py-4 mono text-gray-600"><div>{{source.company.name}}</div><div class="text-gray-400 mt-1">{{source.Domain}} <span style="font-family:Inter" class="text-gray-300">— CSV header</span></div></td>
+        </tr>
+        <tr>
+          <td class="px-6 py-4"><span class="mono bg-purple-50 text-purple-700 px-2.5 py-1 rounded-lg font-medium">columns.*</span></td>
+          <td class="px-6 py-4 text-gray-500">Other columns in the same table, referenced by their immutable slug</td>
+          <td class="px-6 py-4 mono text-gray-600"><div>{{columns.company_name}}</div><div class="text-gray-400 mt-1">{{columns.first_name}} {{columns.last_name}}</div></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="text-gray-500 text-sm mb-6">Expressions work <strong class="text-gray-700">everywhere</strong> — in column formulas, agent prompts, API request parameters, and waterfall configs. The system automatically scans all expressions to build a dependency graph, ensuring columns resolve in the correct order.</p>
+
+  <!-- Dependency graph as layered visual -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-6 glow">
+    <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-6">Automatic Dependency Graph</div>
+
+    <!-- Level 0 -->
+    <div class="mb-3">
+      <div class="text-xs font-semibold text-blue-500 mb-2 flex items-center gap-2">
+        <div class="w-3 h-3 bg-blue-100 border-2 border-blue-300 rounded-sm"></div>
+        Level 0 — Source extraction (instant)
+      </div>
+      <div class="flex gap-3">
+        <div class="flex-1 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-center">
+          <div class="text-sm font-bold text-blue-800">company_name</div>
+          <div class="mono text-xs text-blue-500 mt-1">{{source.company.name}}</div>
+        </div>
+        <div class="flex-1 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-center">
+          <div class="text-sm font-bold text-blue-800">domain</div>
+          <div class="mono text-xs text-blue-500 mt-1">{{source.company.domain}}</div>
+        </div>
+        <div class="flex-1 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-center">
+          <div class="text-sm font-bold text-blue-800">industry</div>
+          <div class="mono text-xs text-blue-500 mt-1">{{source.company.industry}}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Arrow -->
+    <div class="flex items-center justify-center py-2 text-gray-300">
+      <i class="fas fa-chevron-down text-lg"></i>
+      <i class="fas fa-chevron-down text-lg -ml-1 opacity-50"></i>
+    </div>
+
+    <!-- Level 1 -->
+    <div class="mb-3">
+      <div class="text-xs font-semibold text-purple-500 mb-2 flex items-center gap-2">
+        <div class="w-3 h-3 bg-purple-100 border-2 border-purple-300 rounded-sm"></div>
+        Level 1 — Cross-column formula
+      </div>
+      <div class="flex gap-3">
+        <div class="flex-1 bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 text-center">
+          <div class="text-sm font-bold text-purple-800">label</div>
+          <div class="mono text-xs text-purple-500 mt-1">{{columns.company_name}} ({{columns.domain}})</div>
+          <div class="flex justify-center gap-1 mt-2">
+            <span class="text-xs bg-white text-blue-600 px-1.5 py-0.5 rounded border border-blue-200">company_name</span>
+            <span class="text-xs bg-white text-blue-600 px-1.5 py-0.5 rounded border border-blue-200">domain</span>
+          </div>
+        </div>
+        <div class="flex-1"></div>
+        <div class="flex-1"></div>
+      </div>
+    </div>
+
+    <!-- Arrow -->
+    <div class="flex items-center justify-center py-2 text-gray-300">
+      <i class="fas fa-chevron-down text-lg"></i>
+      <i class="fas fa-chevron-down text-lg -ml-1 opacity-50"></i>
+    </div>
+
+    <!-- Level 2 -->
+    <div class="mb-3">
+      <div class="text-xs font-semibold text-amber-500 mb-2 flex items-center gap-2">
+        <div class="w-3 h-3 bg-amber-100 border-2 border-amber-300 rounded-sm"></div>
+        Level 2 — AI enrichment <span class="text-gray-300 font-normal">(batch only)</span>
+      </div>
+      <div class="flex gap-3">
+        <div class="flex-1 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-center">
+          <div class="text-sm font-bold text-amber-800"><i class="fas fa-robot text-amber-400 mr-1"></i>ai_summary</div>
+          <div class="mono text-xs text-amber-500 mt-1">Agent: summarize {{columns.company_name}}</div>
+          <div class="flex justify-center gap-1 mt-2">
+            <span class="text-xs bg-white text-blue-600 px-1.5 py-0.5 rounded border border-blue-200">company_name</span>
+            <span class="text-xs bg-white text-blue-600 px-1.5 py-0.5 rounded border border-blue-200">industry</span>
+          </div>
+        </div>
+        <div class="flex-1"></div>
+        <div class="flex-1"></div>
+      </div>
+    </div>
+
+    <!-- Arrow -->
+    <div class="flex items-center justify-center py-2 text-gray-300">
+      <i class="fas fa-chevron-down text-lg"></i>
+      <i class="fas fa-chevron-down text-lg -ml-1 opacity-50"></i>
+    </div>
+
+    <!-- Level 3 -->
+    <div>
+      <div class="text-xs font-semibold text-pink-500 mb-2 flex items-center gap-2">
+        <div class="w-3 h-3 bg-pink-100 border-2 border-pink-300 rounded-sm"></div>
+        Level 3 — Depends on enrichment <span class="text-gray-300 font-normal">(batch only)</span>
+      </div>
+      <div class="flex gap-3">
+        <div class="flex-1 bg-pink-50 border border-pink-200 rounded-xl px-4 py-3 text-center">
+          <div class="text-sm font-bold text-pink-800"><i class="fas fa-robot text-pink-400 mr-1"></i>outreach_email</div>
+          <div class="mono text-xs text-pink-500 mt-1">Agent: write email using {{columns.ai_summary}}</div>
+          <div class="flex justify-center gap-1 mt-2">
+            <span class="text-xs bg-white text-amber-600 px-1.5 py-0.5 rounded border border-amber-200">ai_summary</span>
+          </div>
+        </div>
+        <div class="flex-1"></div>
+        <div class="flex-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center text-sm"><i class="fas fa-tag"></i></div>
+        <h3 class="font-semibold text-sm">Column Slug</h3>
+      </div>
+      <p class="text-xs text-gray-500">Immutable API name set at creation — like Salesforce's API Name. <span class="mono">company_name</span> never changes even if the display name is renamed to "Organization".</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center text-sm"><i class="fas fa-link"></i></div>
+        <h3 class="font-semibold text-sm">Source Field</h3>
+      </div>
+      <p class="text-xs text-gray-500">For file and CRM imports, tracks which original CSV header or CRM field name the column maps to. Provides traceability back to the source data.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-amber-100 text-amber-600 rounded-lg flex items-center justify-center text-sm"><i class="fas fa-fingerprint"></i></div>
+        <h3 class="font-semibold text-sm">Matcher Field</h3>
+      </div>
+      <p class="text-xs text-gray-500">Tags a column for entity matching — <span class="mono">email</span>, <span class="mono">companyDomain</span>, <span class="mono">firstName</span>. Tells the Matcher API which values to use for identification.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- RESOLVER TYPES -->
+<!-- ============================================================ -->
+<section class="py-16 bg-gray-50 -mx-6 px-6 rounded-3xl my-8">
+  <div class="section-badge uppercase text-purple-600 font-bold tracking-widest mb-3">Stage 3</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Four Resolver Types</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">Every column has a resolver that determines how its value is produced. The resolver type is an enum — <strong class="text-gray-700">EXPRESSION, AGENT, API, WATERFALL</strong> — and determines what runs, when, and how.</p>
+
+  <!-- EXPRESSION -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 mb-5 card-hover">
+    <div class="flex flex-col md:flex-row gap-6">
+      <div class="flex-shrink-0">
+        <div class="w-16 h-16 bg-gradient-to-br from-blue-100 to-blue-200 text-blue-600 rounded-2xl flex items-center justify-center text-2xl"><i class="fas fa-code"></i></div>
+      </div>
+      <div class="flex-1">
+        <div class="flex items-center gap-3 mb-3">
+          <h3 class="text-xl font-bold">Expression</h3>
+          <span class="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded-full font-semibold">Instant</span>
+          <span class="text-xs bg-green-100 text-green-700 px-3 py-1 rounded-full font-semibold">Runs in Draft</span>
+        </div>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">Evaluates a template expression to produce a value. Handles source field extraction, string interpolation, cross-column references, and computed values. The workhorse — the vast majority of columns are expressions. Runs during both draft preview and full batch.</p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="bg-gray-50 rounded-lg p-3">
+            <div class="text-xs font-semibold text-gray-400 mb-1">Source extraction</div>
+            <div class="mono text-xs text-gray-600">{{source.company.name}}</div>
+          </div>
+          <div class="bg-gray-50 rounded-lg p-3">
+            <div class="text-xs font-semibold text-gray-400 mb-1">String interpolation</div>
+            <div class="mono text-xs text-gray-600">{{columns.city}}, {{columns.state}}</div>
+          </div>
+          <div class="bg-gray-50 rounded-lg p-3">
+            <div class="text-xs font-semibold text-gray-400 mb-1">Cross-column formula</div>
+            <div class="mono text-xs text-gray-600">{{columns.first_name}} {{columns.last_name}}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AGENT -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 mb-5 card-hover">
+    <div class="flex flex-col md:flex-row gap-6">
+      <div class="flex-shrink-0">
+        <div class="w-16 h-16 bg-gradient-to-br from-purple-100 to-purple-200 text-purple-600 rounded-2xl flex items-center justify-center text-2xl"><i class="fas fa-robot"></i></div>
+      </div>
+      <div class="flex-1">
+        <div class="flex items-center gap-3 mb-3">
+          <h3 class="text-xl font-bold">Agent</h3>
+          <span class="text-xs bg-purple-100 text-purple-700 px-3 py-1 rounded-full font-semibold">AI-Powered</span>
+          <span class="text-xs bg-gray-100 text-gray-500 px-3 py-1 rounded-full font-semibold">Batch Only</span>
+        </div>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">References a reusable <strong class="text-gray-700">Enricher Agent</strong> definition. Agents have prompt templates with declared variables, model selection (Claude, GPT), versioning, and optional MCP tool access for web search and more. The column maps agent variables to table data via expressions.</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="text-xs bg-purple-50 text-purple-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-pen-fancy mr-1.5"></i>Content generation</span>
+          <span class="text-xs bg-purple-50 text-purple-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-tags mr-1.5"></i>Classification</span>
+          <span class="text-xs bg-purple-50 text-purple-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-compress mr-1.5"></i>Summarization</span>
+          <span class="text-xs bg-purple-50 text-purple-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-star mr-1.5"></i>Scoring</span>
+          <span class="text-xs bg-purple-50 text-purple-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-language mr-1.5"></i>Translation</span>
+          <span class="text-xs bg-purple-50 text-purple-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-globe mr-1.5"></i>Web research</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- API -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 mb-5 card-hover">
+    <div class="flex flex-col md:flex-row gap-6">
+      <div class="flex-shrink-0">
+        <div class="w-16 h-16 bg-gradient-to-br from-amber-100 to-amber-200 text-amber-600 rounded-2xl flex items-center justify-center text-2xl"><i class="fas fa-plug"></i></div>
+      </div>
+      <div class="flex-1">
+        <div class="flex items-center gap-3 mb-3">
+          <h3 class="text-xl font-bold">External API</h3>
+          <span class="text-xs bg-amber-100 text-amber-700 px-3 py-1 rounded-full font-semibold">Extensible</span>
+          <span class="text-xs bg-gray-100 text-gray-500 px-3 py-1 rounded-full font-semibold">Batch Only</span>
+        </div>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">References a registered <strong class="text-gray-700">Enricher API</strong> connector. Each connector defines an HTTP endpoint, authentication (Bearer, API key, Basic, OAuth), request template with variables, and a response extraction path. <strong class="text-gray-600">Users can register their own APIs</strong> — making the system extensible without code changes.</p>
+        <div class="flex flex-wrap gap-2">
+          <span class="text-xs bg-amber-50 text-amber-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-building mr-1.5"></i>Clearbit</span>
+          <span class="text-xs bg-amber-50 text-amber-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-phone mr-1.5"></i>ZoomInfo</span>
+          <span class="text-xs bg-amber-50 text-amber-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-envelope mr-1.5"></i>Hunter.io</span>
+          <span class="text-xs bg-amber-50 text-amber-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-user mr-1.5"></i>Lusha</span>
+          <span class="text-xs bg-amber-50 text-amber-600 px-2.5 py-1.5 rounded-lg"><i class="fas fa-plus mr-1.5"></i>Any REST API</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WATERFALL -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 card-hover">
+    <div class="flex flex-col md:flex-row gap-6">
+      <div class="flex-shrink-0">
+        <div class="w-16 h-16 bg-gradient-to-br from-cyan-100 to-cyan-200 text-cyan-600 rounded-2xl flex items-center justify-center text-2xl"><i class="fas fa-arrows-down-to-line"></i></div>
+      </div>
+      <div class="flex-1">
+        <div class="flex items-center gap-3 mb-3">
+          <h3 class="text-xl font-bold">Waterfall</h3>
+          <span class="text-xs bg-cyan-100 text-cyan-700 px-3 py-1 rounded-full font-semibold">Composable</span>
+          <span class="text-xs bg-gray-100 text-gray-500 px-3 py-1 rounded-full font-semibold">Batch Only</span>
+        </div>
+        <p class="text-sm text-gray-500 leading-relaxed mb-4">References an <strong class="text-gray-700">Enricher Waterfall</strong> — a multi-source enrichment strategy that <strong class="text-gray-600">composes any combination of the other resolver types</strong> in priority order. Tries each in sequence; the first successful, non-empty result wins. Each sub-step can be an expression, an agent, or an API call.</p>
+
+        <!-- Waterfall example -->
+        <div class="bg-gray-50 rounded-xl p-5 mt-4">
+          <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Phone waterfall example</div>
+          <div class="space-y-2">
+            <div class="flex items-center gap-3">
+              <div class="w-6 h-6 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">1</div>
+              <div class="flex-1 bg-white rounded-lg border border-gray-200 px-4 py-2.5 flex items-center justify-between">
+                <div class="text-sm"><i class="fas fa-plug text-amber-500 mr-2"></i>API: ZoomInfo Phone Lookup</div>
+                <span class="text-xs text-red-400 font-medium"><i class="fas fa-xmark mr-1"></i>not found</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="w-6 h-6 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">2</div>
+              <div class="flex-1 bg-white rounded-lg border border-gray-200 px-4 py-2.5 flex items-center justify-between">
+                <div class="text-sm"><i class="fas fa-plug text-amber-500 mr-2"></i>API: Lusha Phone Enrichment</div>
+                <span class="text-xs text-red-400 font-medium"><i class="fas fa-xmark mr-1"></i>not found</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="w-6 h-6 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">3</div>
+              <div class="flex-1 bg-white rounded-lg border border-gray-200 px-4 py-2.5 flex items-center justify-between">
+                <div class="text-sm"><i class="fas fa-robot text-purple-500 mr-2"></i>Agent: AI Phone Finder</div>
+                <span class="text-xs text-red-400 font-medium"><i class="fas fa-xmark mr-1"></i>not found</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="w-6 h-6 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">4</div>
+              <div class="flex-1 bg-white rounded-lg border-2 border-emerald-300 px-4 py-2.5 flex items-center justify-between">
+                <div class="text-sm font-medium"><i class="fas fa-code text-blue-500 mr-2"></i>Expression: {{source.company.phoneHQ}}</div>
+                <span class="text-xs text-emerald-600 font-bold"><i class="fas fa-check mr-1"></i>+1 (555) 123-4567</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- ENRICHER DEFINITIONS -->
+<!-- ============================================================ -->
+<section class="py-16">
+  <div class="section-badge uppercase text-rose-600 font-bold tracking-widest mb-3">Reusable Definitions</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Enricher Ecosystem</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">Agents, APIs, and waterfalls are <strong class="text-gray-700">defined once, reused everywhere</strong>. Each definition declares variables — the inputs it needs. When a column uses a definition, it maps those variables to the table's actual data via expressions. One agent works across hundreds of tables.</p>
+
+  <!-- Enricher reuse diagram -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 mb-8 glow">
+    <div class="grid grid-cols-3 gap-6 mb-8">
+      <!-- Definitions -->
+      <div class="text-center">
+        <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Shared Definitions</div>
+        <div class="space-y-3">
+          <div class="bg-purple-50 border-2 border-purple-200 rounded-xl px-4 py-3" id="def-agent">
+            <div class="text-sm font-bold text-purple-700"><i class="fas fa-robot mr-1.5"></i>Company Summarizer</div>
+            <div class="text-xs text-purple-400 mt-1">vars: {company_name}, {industry}</div>
+          </div>
+          <div class="bg-amber-50 border-2 border-amber-200 rounded-xl px-4 py-3" id="def-api">
+            <div class="text-sm font-bold text-amber-700"><i class="fas fa-plug mr-1.5"></i>Clearbit Enrichment</div>
+            <div class="text-xs text-amber-400 mt-1">vars: {domain}</div>
+          </div>
+          <div class="bg-cyan-50 border-2 border-cyan-200 rounded-xl px-4 py-3" id="def-wf">
+            <div class="text-sm font-bold text-cyan-700"><i class="fas fa-arrows-down-to-line mr-1.5"></i>Phone Waterfall</div>
+            <div class="text-xs text-cyan-400 mt-1">vars: {domain}, {email}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Arrow column -->
+      <div class="flex flex-col items-center justify-center gap-6 pt-8">
+        <div class="flex items-center gap-2">
+          <div class="w-16 h-0.5 bg-purple-200"></div>
+          <i class="fas fa-chevron-right text-purple-300 text-xs"></i>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-16 h-0.5 bg-amber-200"></div>
+          <i class="fas fa-chevron-right text-amber-300 text-xs"></i>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-16 h-0.5 bg-cyan-200"></div>
+          <i class="fas fa-chevron-right text-cyan-300 text-xs"></i>
+        </div>
+      </div>
+
+      <!-- Tables using them -->
+      <div class="text-center">
+        <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Used By Columns</div>
+        <div class="space-y-3">
+          <div class="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">
+            <div class="text-xs font-semibold text-gray-500">Tech Companies → <span class="text-purple-600">ai_summary</span></div>
+            <div class="mono text-xs text-gray-400 mt-1">company_name → {{columns.org}}</div>
+          </div>
+          <div class="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">
+            <div class="text-xs font-semibold text-gray-500">Uploaded Leads → <span class="text-amber-600">employee_count</span></div>
+            <div class="mono text-xs text-gray-400 mt-1">domain → {{columns.website}}</div>
+          </div>
+          <div class="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">
+            <div class="text-xs font-semibold text-gray-500">Prospect List → <span class="text-cyan-600">phone</span></div>
+            <div class="mono text-xs text-gray-400 mt-1">domain → {{source.Domain}}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-purple-50 border border-purple-100 rounded-xl p-4 text-sm text-purple-800">
+      <div class="flex items-start gap-3">
+        <i class="fas fa-lightbulb text-purple-400 mt-0.5"></i>
+        <div>
+          <strong>Same definition, different data.</strong> An agent like "Company Summarizer" declares variables <span class="mono bg-white bg-opacity-50 px-1.5 py-0.5 rounded">{company_name}</span> and <span class="mono bg-white bg-opacity-50 px-1.5 py-0.5 rounded">{industry}</span>. Table A maps via <span class="mono">{{columns.org_name}}</span>. Table B maps via <span class="mono">{{columns.company}}</span>. Same intelligence, different wiring.
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- ENTITY MATCHING -->
+<!-- ============================================================ -->
+<section class="py-16 bg-gray-50 -mx-6 px-6 rounded-3xl my-8">
+  <div class="section-badge uppercase text-emerald-600 font-bold tracking-widest mb-3">Identity Layer</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Entity Matching</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">When data comes from external sources (CSV, CRM), the system matches each row to SalesIntel's entity database. This turns raw data into <strong class="text-gray-700">identified records</strong> linked to known companies and contacts — unlocking the full power of SalesIntel enrichment.</p>
+
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 glow">
+    <div class="flex flex-col md:flex-row items-center gap-8 justify-center">
+      <div class="bg-gray-50 rounded-xl p-5 w-full md:w-auto">
+        <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Raw CSV Row</div>
+        <div class="space-y-2 text-sm">
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Company Name</span><span class="font-medium">Meta Platforms</span></div>
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Domain</span><span class="font-medium">meta.com</span></div>
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Industry</span><span class="font-medium">Technology</span></div>
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Revenue</span><span class="font-medium">$134B</span></div>
+        </div>
+      </div>
+
+      <div class="flex flex-col items-center gap-2">
+        <div class="w-14 h-14 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xl">
+          <i class="fas fa-arrows-rotate"></i>
+        </div>
+        <div class="text-xs font-bold text-blue-600">Matcher API</div>
+        <div class="text-xs text-gray-400">domain &rarr; companyDomain</div>
+      </div>
+
+      <div class="bg-emerald-50 rounded-xl border-2 border-emerald-200 p-5 w-full md:w-auto">
+        <div class="text-xs font-bold text-emerald-600 uppercase tracking-widest mb-3"><i class="fas fa-check-circle mr-1"></i> Identified Record</div>
+        <div class="space-y-2 text-sm">
+          <div class="flex gap-3"><span class="text-emerald-500 w-28 font-semibold">companyId</span><span class="font-bold text-emerald-700">6794896</span></div>
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Company Name</span><span class="font-medium">Meta Platforms</span></div>
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Domain</span><span class="font-medium">meta.com</span></div>
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Industry</span><span class="font-medium">Technology</span></div>
+          <div class="flex gap-3"><span class="text-gray-400 w-28">Revenue</span><span class="font-medium">$134B</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="text-xs text-gray-400 text-center mt-6">Once matched, the full SalesIntel entity data (technographics, intents, contacts) becomes available for enrichment through the <span class="mono">source.*</span> namespace.</p>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- JOBS & OPERATIONS -->
+<!-- ============================================================ -->
+<section class="py-16">
+  <div class="section-badge uppercase text-amber-600 font-bold tracking-widest mb-3">Stage 4</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Jobs & Operations</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">After the draft preview, the full populate and any subsequent actions run as background <strong class="text-gray-700">jobs</strong>. A job is a sequence of <strong class="text-gray-700">operations</strong>, each executed independently with its own status tracking. Operations are pluggable — new types register as executors.</p>
+
+  <!-- Operations pipeline -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 mb-8 glow">
+    <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-6">Example Job: Full Table Build</div>
+
+    <div class="flex items-stretch gap-5 overflow-x-auto pb-2">
+      <!-- POPULATE -->
+      <div class="pipeline-step flex-1 min-w-0">
+        <div class="bg-blue-50 border-2 border-blue-200 rounded-2xl p-5 h-full">
+          <div class="w-10 h-10 bg-blue-500 text-white rounded-xl flex items-center justify-center mb-3 text-sm"><i class="fas fa-download"></i></div>
+          <div class="text-sm font-bold text-blue-800 mb-1">POPULATE</div>
+          <div class="text-xs text-blue-500 leading-relaxed">Fetch all rows from source. Resolve all columns (expressions + agents + APIs).</div>
+          <div class="mt-3 flex items-center gap-1.5">
+            <div class="w-2 h-2 bg-emerald-400 rounded-full"></div>
+            <span class="text-xs text-emerald-600 font-medium">COMPLETED</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ENRICH -->
+      <div class="pipeline-step flex-1 min-w-0">
+        <div class="bg-purple-50 border-2 border-purple-200 rounded-2xl p-5 h-full">
+          <div class="w-10 h-10 bg-purple-500 text-white rounded-xl flex items-center justify-center mb-3 text-sm"><i class="fas fa-wand-magic-sparkles"></i></div>
+          <div class="text-sm font-bold text-purple-800 mb-1">ENRICH</div>
+          <div class="text-xs text-purple-500 leading-relaxed">Re-run AI agents and API calls on existing rows with updated data.</div>
+          <div class="mt-3 flex items-center gap-1.5">
+            <div class="w-2 h-2 bg-blue-400 rounded-full animate-pulse"></div>
+            <span class="text-xs text-blue-600 font-medium">RUNNING</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- FILE EXPORT -->
+      <div class="pipeline-step flex-1 min-w-0">
+        <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-5 h-full">
+          <div class="w-10 h-10 bg-emerald-500 text-white rounded-xl flex items-center justify-center mb-3 text-sm"><i class="fas fa-file-export"></i></div>
+          <div class="text-sm font-bold text-emerald-800 mb-1">FILE EXPORT</div>
+          <div class="text-xs text-emerald-500 leading-relaxed">Generate CSV/TSV file, upload to S3, create presigned download URL.</div>
+          <div class="mt-3 flex items-center gap-1.5">
+            <div class="w-2 h-2 bg-gray-300 rounded-full"></div>
+            <span class="text-xs text-gray-400 font-medium">PENDING</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CRM EXPORT -->
+      <div class="flex-1 min-w-0">
+        <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-5 h-full">
+          <div class="w-10 h-10 bg-amber-500 text-white rounded-xl flex items-center justify-center mb-3 text-sm"><i class="fas fa-cloud-arrow-up"></i></div>
+          <div class="text-sm font-bold text-amber-800 mb-1">CRM EXPORT</div>
+          <div class="text-xs text-amber-500 leading-relaxed">Push enriched records to Salesforce or HubSpot via the CRM Integration Connector (CIC).</div>
+          <div class="mt-3 flex items-center gap-1.5">
+            <div class="w-2 h-2 bg-gray-300 rounded-full"></div>
+            <span class="text-xs text-gray-400 font-medium">PENDING</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-9 h-9 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center"><i class="fas fa-link"></i></div>
+        <h3 class="font-semibold text-sm">Chained Execution</h3>
+      </div>
+      <p class="text-xs text-gray-500 leading-relaxed">Operations execute in order. If ENRICH fails, FILE EXPORT doesn't run — but the populated data from POPULATE is preserved. Each operation tracks its own start time, completion, status, and results independently.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-9 h-9 bg-purple-100 text-purple-600 rounded-lg flex items-center justify-center"><i class="fas fa-cubes"></i></div>
+        <h3 class="font-semibold text-sm">Per-Operation Batch Jobs</h3>
+      </div>
+      <p class="text-xs text-gray-500 leading-relaxed">Each operation launches its own Spring Batch job — POPULATE runs the export-and-resolve pipeline, ENRICH runs chunked resolution, FILE EXPORT generates and uploads. The SQS consumer processes one operation per cycle and re-enqueues for the next.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-9 h-9 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center"><i class="fas fa-clock-rotate-left"></i></div>
+        <h3 class="font-semibold text-sm">Full Audit Trail</h3>
+      </div>
+      <p class="text-xs text-gray-500 leading-relaxed">Every operation execution is a tracked record. Query all CSV exports for a table, find failed CRM pushes, see the last enrichment run — each operation is individually queryable with its config, result, and timing.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-9 h-9 bg-amber-100 text-amber-600 rounded-lg flex items-center justify-center"><i class="fas fa-calendar-check"></i></div>
+        <h3 class="font-semibold text-sm">Schedulable</h3>
+      </div>
+      <p class="text-xs text-gray-500 leading-relaxed">Jobs can be scheduled to run daily, weekly, or monthly. A scheduled refresh keeps tables current: re-populate from source, re-enrich with latest AI insights, and push updated data to CRM — all automatically.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- PLUGIN ARCHITECTURE -->
+<!-- ============================================================ -->
+<section class="py-16 bg-gray-50 -mx-6 px-6 rounded-3xl my-8">
+  <div class="section-badge uppercase text-gray-600 font-bold tracking-widest mb-3">Extensibility</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Pluggable at Every Layer</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">The architecture is designed so that every major component is a strategy that can be extended. Adding new capabilities means implementing one interface — no core changes, no downtime, no migration.</p>
+
+  <div class="bg-white rounded-2xl border border-gray-200 overflow-hidden glow">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="bg-white border-b border-gray-200 text-left">
+          <th class="px-6 py-4 font-semibold text-gray-600 w-48">Layer</th>
+          <th class="px-6 py-4 font-semibold text-gray-600 w-48">Extension Point</th>
+          <th class="px-6 py-4 font-semibold text-gray-600">What You'd Add</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-7 h-7 bg-blue-100 text-blue-600 rounded flex items-center justify-center text-xs"><i class="fas fa-database"></i></div><span class="font-medium">Data Sources</span></div></td>
+          <td class="px-6 py-4 text-gray-500">Table Drafter</td>
+          <td class="px-6 py-4 text-gray-500">Google Sheets, Snowflake, webhooks, data warehouse, BigQuery</td>
+        </tr>
+        <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-7 h-7 bg-indigo-100 text-indigo-600 rounded flex items-center justify-center text-xs"><i class="fas fa-code"></i></div><span class="font-medium">Column Resolution</span></div></td>
+          <td class="px-6 py-4 text-gray-500">Column Resolver</td>
+          <td class="px-6 py-4 text-gray-500">New resolver types beyond the four built-in ones</td>
+        </tr>
+        <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-7 h-7 bg-purple-100 text-purple-600 rounded flex items-center justify-center text-xs"><i class="fas fa-robot"></i></div><span class="font-medium">AI Enrichment</span></div></td>
+          <td class="px-6 py-4 text-gray-500">Enricher Agent</td>
+          <td class="px-6 py-4 text-gray-500">Company summarizer, lead scorer, email writer, industry classifier</td>
+        </tr>
+        <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-7 h-7 bg-amber-100 text-amber-600 rounded flex items-center justify-center text-xs"><i class="fas fa-plug"></i></div><span class="font-medium">API Enrichment</span></div></td>
+          <td class="px-6 py-4 text-gray-500">Enricher API <span class="text-xs text-amber-500">(user-defined)</span></td>
+          <td class="px-6 py-4 text-gray-500">Any REST API — Clearbit, ZoomInfo, custom webhooks, internal services</td>
+        </tr>
+        <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-7 h-7 bg-cyan-100 text-cyan-600 rounded flex items-center justify-center text-xs"><i class="fas fa-arrows-down-to-line"></i></div><span class="font-medium">Enrichment Strategy</span></div></td>
+          <td class="px-6 py-4 text-gray-500">Enricher Waterfall</td>
+          <td class="px-6 py-4 text-gray-500">Multi-source phone lookup, email verification chain, data quality cascade</td>
+        </tr>
+        <tr class="border-b border-gray-50 hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-7 h-7 bg-rose-100 text-rose-600 rounded flex items-center justify-center text-xs"><i class="fas fa-play"></i></div><span class="font-medium">Job Operations</span></div></td>
+          <td class="px-6 py-4 text-gray-500">Operation Executor</td>
+          <td class="px-6 py-4 text-gray-500">Slack notification, webhook push, analytics export, email campaign trigger</td>
+        </tr>
+        <tr class="hover:bg-gray-50 transition-colors">
+          <td class="px-6 py-4"><div class="flex items-center gap-2"><div class="w-7 h-7 bg-gray-200 text-gray-600 rounded flex items-center justify-center text-xs"><i class="fas fa-wrench"></i></div><span class="font-medium">AI Capabilities</span></div></td>
+          <td class="px-6 py-4 text-gray-500">MCP Server</td>
+          <td class="px-6 py-4 text-gray-500">Web search, database query, document analysis, custom tools</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- WIDE TABLE STORAGE -->
+<!-- ============================================================ -->
+<section class="py-16">
+  <div class="section-badge uppercase text-rose-600 font-bold tracking-widest mb-3">Storage Model</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Wide-Table Slot Architecture</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">Rows are stored in a single wide table with <strong class="text-gray-700">pre-allocated typed slots</strong> — no ALTER TABLE, no EAV, no JSON blobs per cell. Each column is assigned a physical slot at creation time. This gives full SQL queryability, proper types, and indexing — while staying completely dynamic.</p>
+
+  <div class="bg-white rounded-2xl border border-gray-200 p-8 mb-8 glow">
+    <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-6">Slot Allocation Map</div>
+
+    <!-- Slot type bars -->
+    <div class="space-y-4">
+      <!-- TEXT -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center text-xs font-bold">Aa</div>
+            <span class="text-sm font-semibold text-gray-700">Text Slots</span>
+          </div>
+          <span class="text-sm font-bold text-blue-600">70</span>
+        </div>
+        <div class="h-5 bg-gray-100 rounded-full overflow-hidden">
+          <div class="h-full bg-gradient-to-r from-blue-400 to-blue-500 rounded-full flex items-center justify-end pr-2" style="width: 100%">
+            <span class="text-xs text-white font-semibold">text_1 .. text_70</span>
+          </div>
+        </div>
+        <div class="text-xs text-gray-400 mt-1">Names, descriptions, emails, formulas, AI-generated content — most columns land here</div>
+      </div>
+
+      <!-- NUMERIC -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 bg-amber-100 text-amber-600 rounded-lg flex items-center justify-center text-xs font-bold">#</div>
+            <span class="text-sm font-semibold text-gray-700">Numeric Slots</span>
+          </div>
+          <span class="text-sm font-bold text-amber-600">70</span>
+        </div>
+        <div class="h-5 bg-gray-100 rounded-full overflow-hidden">
+          <div class="h-full bg-gradient-to-r from-amber-400 to-amber-500 rounded-full flex items-center justify-end pr-2" style="width: 100%">
+            <span class="text-xs text-white font-semibold">num_1 .. num_70</span>
+          </div>
+        </div>
+        <div class="text-xs text-gray-400 mt-1">Revenue, employee count, scores, prices — numeric(20,6) for full precision</div>
+      </div>
+
+      <!-- BOOLEAN -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center text-xs font-bold"><i class="fas fa-toggle-on text-xs"></i></div>
+            <span class="text-sm font-semibold text-gray-700">Boolean Slots</span>
+          </div>
+          <span class="text-sm font-bold text-emerald-600">30</span>
+        </div>
+        <div class="h-5 bg-gray-100 rounded-full overflow-hidden">
+          <div class="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 rounded-full flex items-center justify-end pr-2" style="width: 42.8%">
+            <span class="text-xs text-white font-semibold">bool_1 .. bool_30</span>
+          </div>
+        </div>
+        <div class="text-xs text-gray-400 mt-1">Flags, toggles, classification results — true/false values</div>
+      </div>
+
+      <!-- DATE -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 bg-purple-100 text-purple-600 rounded-lg flex items-center justify-center text-xs font-bold"><i class="fas fa-calendar text-xs"></i></div>
+            <span class="text-sm font-semibold text-gray-700">Date Slots</span>
+          </div>
+          <span class="text-sm font-bold text-purple-600">30</span>
+        </div>
+        <div class="h-5 bg-gray-100 rounded-full overflow-hidden">
+          <div class="h-full bg-gradient-to-r from-purple-400 to-purple-500 rounded-full flex items-center justify-end pr-2" style="width: 42.8%">
+            <span class="text-xs text-white font-semibold">date_1 .. date_30</span>
+          </div>
+        </div>
+        <div class="text-xs text-gray-400 mt-1">Created dates, last contacted, renewal dates — proper date type for range queries</div>
+      </div>
+
+      <!-- JSON -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 bg-cyan-100 text-cyan-600 rounded-lg flex items-center justify-center text-xs font-bold">{ }</div>
+            <span class="text-sm font-semibold text-gray-700">JSON Slots</span>
+          </div>
+          <span class="text-sm font-bold text-cyan-600">20</span>
+        </div>
+        <div class="h-5 bg-gray-100 rounded-full overflow-hidden">
+          <div class="h-full bg-gradient-to-r from-cyan-400 to-cyan-500 rounded-full flex items-center justify-end pr-2" style="width: 28.5%">
+            <span class="text-xs text-white font-semibold">json_1 .. json_20</span>
+          </div>
+        </div>
+        <div class="text-xs text-gray-400 mt-1">Structured API responses, technographic arrays, complex enrichment output — queryable JSONB</div>
+      </div>
+    </div>
+
+    <!-- Total -->
+    <div class="mt-6 pt-5 border-t border-gray-100 flex items-center justify-between">
+      <div class="text-sm text-gray-500">Total capacity per table</div>
+      <div class="text-2xl font-extrabold text-gray-800">220 <span class="text-sm font-semibold text-gray-400">slots</span></div>
+    </div>
+  </div>
+
+  <!-- How it works -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-indigo-100 text-indigo-600 rounded-lg flex items-center justify-center text-sm"><i class="fas fa-arrows-left-right-to-line"></i></div>
+        <h3 class="font-semibold text-sm">Slot Assignment</h3>
+      </div>
+      <p class="text-xs text-gray-500">When a column is created, the system assigns the next available slot of the matching type. Column <span class="mono">company_name</span> (TEXT) gets <span class="mono">text_1</span>, column <span class="mono">revenue</span> (NUMBER) gets <span class="mono">num_1</span>. The mapping is stored on the column entity.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-rose-100 text-rose-600 rounded-lg flex items-center justify-center text-sm"><i class="fas fa-gauge-high"></i></div>
+        <h3 class="font-semibold text-sm">Why Wide Table?</h3>
+      </div>
+      <p class="text-xs text-gray-500">No JOINs, no pivots, no EAV lookups. Every row is a single Postgres row with all column values inline. Reads are a simple SELECT with typed columns — fast range scans, proper indexing, and efficient batch updates.</p>
+    </div>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-2 mb-3">
+        <div class="w-8 h-8 bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center text-sm"><i class="fas fa-recycle"></i></div>
+        <h3 class="font-semibold text-sm">Slot Recycling</h3>
+      </div>
+      <p class="text-xs text-gray-500">When a column is deleted, its slot is freed and can be reused by new columns. The physical row data in that slot is cleared on the next populate. No schema migration needed — ever.</p>
+    </div>
+  </div>
+
+  <!-- Visual: how a row looks physically -->
+  <div class="mt-8 bg-white rounded-2xl border border-gray-200 p-6 glow">
+    <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Physical Row Layout Example</div>
+    <div class="overflow-x-auto">
+      <div class="flex gap-0.5 text-xs min-w-max">
+        <!-- Fixed columns -->
+        <div class="bg-gray-100 border border-gray-300 rounded-l-lg px-3 py-2 text-center">
+          <div class="font-bold text-gray-500 mb-1">id</div>
+          <div class="mono text-gray-600">a1b2...</div>
+        </div>
+        <div class="bg-gray-100 border border-gray-300 px-3 py-2 text-center">
+          <div class="font-bold text-gray-500 mb-1">company_id</div>
+          <div class="mono text-gray-600">6794896</div>
+        </div>
+        <div class="bg-gray-100 border border-gray-300 px-3 py-2 text-center">
+          <div class="font-bold text-gray-500 mb-1">source_data</div>
+          <div class="mono text-gray-600">{...}</div>
+        </div>
+        <!-- text slots -->
+        <div class="bg-blue-50 border border-blue-200 px-3 py-2 text-center">
+          <div class="font-bold text-blue-500 mb-1">text_1</div>
+          <div class="mono text-blue-700">Meta Platforms</div>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 px-3 py-2 text-center">
+          <div class="font-bold text-blue-500 mb-1">text_2</div>
+          <div class="mono text-blue-700">meta.com</div>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 px-3 py-2 text-center">
+          <div class="font-bold text-blue-500 mb-1">text_3</div>
+          <div class="mono text-blue-700">Technology</div>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 px-3 py-2 text-center text-blue-300">
+          <div class="font-bold mb-1">text_4..70</div>
+          <div class="mono">NULL</div>
+        </div>
+        <!-- num slots -->
+        <div class="bg-amber-50 border border-amber-200 px-3 py-2 text-center">
+          <div class="font-bold text-amber-500 mb-1">num_1</div>
+          <div class="mono text-amber-700">67543</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 px-3 py-2 text-center text-amber-300">
+          <div class="font-bold mb-1">num_2..70</div>
+          <div class="mono">NULL</div>
+        </div>
+        <!-- bool slots -->
+        <div class="bg-emerald-50 border border-emerald-200 px-3 py-2 text-center">
+          <div class="font-bold text-emerald-500 mb-1">bool_1</div>
+          <div class="mono text-emerald-700">true</div>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 px-3 py-2 text-center text-emerald-300">
+          <div class="font-bold mb-1">bool_2..30</div>
+          <div class="mono">NULL</div>
+        </div>
+        <!-- json slots -->
+        <div class="bg-cyan-50 border border-cyan-200 rounded-r-lg px-3 py-2 text-center text-cyan-300">
+          <div class="font-bold mb-1">json_1..20</div>
+          <div class="mono">NULL</div>
+        </div>
+      </div>
+    </div>
+    <div class="flex items-center gap-4 mt-4 text-xs text-gray-400">
+      <div class="flex items-center gap-1.5"><div class="w-3 h-3 bg-gray-100 border border-gray-300 rounded"></div>Fixed metadata</div>
+      <div class="flex items-center gap-1.5"><div class="w-3 h-3 bg-blue-50 border border-blue-200 rounded"></div>Text slots</div>
+      <div class="flex items-center gap-1.5"><div class="w-3 h-3 bg-amber-50 border border-amber-200 rounded"></div>Numeric slots</div>
+      <div class="flex items-center gap-1.5"><div class="w-3 h-3 bg-emerald-50 border border-emerald-200 rounded"></div>Boolean slots</div>
+      <div class="flex items-center gap-1.5"><div class="w-3 h-3 bg-cyan-50 border border-cyan-200 rounded"></div>JSON slots</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<!-- TABLE LIMITS -->
+<!-- ============================================================ -->
+<section class="py-16 bg-gray-50 -mx-6 px-6 rounded-3xl my-8">
+  <div class="section-badge uppercase text-gray-600 font-bold tracking-widest mb-3">Design Constraints</div>
+  <h2 class="text-3xl font-bold tracking-tight mb-3">Built for Speed & Quality</h2>
+  <p class="text-gray-500 text-lg mb-10 max-w-3xl">The system is optimized for interactive enrichment workflows, not bulk data warehousing. Every design choice prioritizes fast queries, responsive enrichment, and data quality.</p>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <div class="bg-white rounded-2xl border border-gray-200 p-6 text-center card-hover">
+      <div class="stat-ring bg-blue-50 border-4 border-blue-200 mx-auto mb-4">
+        <div class="text-xl font-extrabold text-blue-700">100K</div>
+        <div class="text-xs text-blue-400 -mt-0.5">rows</div>
+      </div>
+      <h3 class="font-bold text-sm mb-2">Max Rows Per Table</h3>
+      <p class="text-xs text-gray-500">Every table is capped at 100,000 rows. This ensures sub-second query times, manageable enrichment costs, and responsive UI — even with AI agent columns running on every row.</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-gray-200 p-6 text-center card-hover">
+      <div class="stat-ring bg-emerald-50 border-4 border-emerald-200 mx-auto mb-4">
+        <div class="text-xl font-extrabold text-emerald-700">100</div>
+        <div class="text-xs text-emerald-400 -mt-0.5">preview</div>
+      </div>
+      <h3 class="font-bold text-sm mb-2">Draft Preview Size</h3>
+      <p class="text-xs text-gray-500">The draft flow fetches exactly 100 rows for instant feedback. Enough to validate the configuration, see real data, and catch issues — without waiting for the full batch.</p>
+    </div>
+    <div class="bg-white rounded-2xl border border-gray-200 p-6 text-center card-hover">
+      <div class="stat-ring bg-purple-50 border-4 border-purple-200 mx-auto mb-4">
+        <div class="text-xl font-extrabold text-purple-700">220</div>
+        <div class="text-xs text-purple-400 -mt-0.5">slots</div>
+      </div>
+      <h3 class="font-bold text-sm mb-2">Max Columns Per Table</h3>
+      <p class="text-xs text-gray-500">Up to 220 typed slots per table — 70 text, 70 numeric, 30 boolean, 30 date, 20 JSON. No schema migrations, no ALTER TABLE. Columns are assigned slots at creation.</p>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- FOOTER -->
+<!-- ============================================================ -->
+<div class="bg-gray-900 text-gray-400 mt-16">
+  <div class="max-w-5xl mx-auto px-6 py-10 flex flex-col md:flex-row items-center justify-between gap-4">
+    <div class="text-sm"><span class="text-white font-semibold">Nexus Tables</span> &middot; SalesIntel &middot; Platform Architecture</div>
+    <div class="text-xs">April 2026</div>
+  </div>
+</div>
+
+</body>
+</html>
